@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Undertow development journey</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--ink:#e2e8f0;--ink2:#cbd5e1;--mut:#94a3b8;--or:#fb923c;--tl:#2dd4bf;--ln:#334155}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink2);font:16.5px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:900px;margin:0 auto;padding:32px max(16px,4vw) 64px}
+h1{color:var(--ink);font-size:clamp(30px,5vw,44px);line-height:1.08;margin:0 0 12px}
+h2{color:var(--ink);font-size:24px;margin:44px 0 10px;padding-top:12px;border-top:1px solid var(--ln)}
+h3{color:var(--tl);font-size:18px;margin:26px 0 6px}
+a{color:var(--tl)}
+code{background:var(--card);padding:1px 5px;border-radius:4px;font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--card);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:14px;line-height:1.45}
+.meta{color:var(--mut);font-size:15px}
+.meta b{color:var(--ink2)}
+.nav{display:flex;flex-wrap:wrap;gap:6px 14px;margin:18px 0 0;font-size:14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--ln);padding:7px 8px;text-align:left;vertical-align:top}
+th{color:var(--ink)}
+.rule{border-left:3px solid var(--or);background:var(--card);padding:8px 12px;margin:12px 0;color:var(--ink)}
+.note{border-left:3px solid var(--tl);background:var(--card);padding:8px 12px;margin:12px 0}
+img{max-width:100%;border-radius:8px;border:1px solid var(--ln)}
+li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Development journey: Undertow, a 3v3 tide game built after watching two AI-made games</h1>
+<p class="meta"><b>Date:</b> 2026-12-21 · <b>Deliverable:</b> <a href="https://az9713.github.io/undertow/">az9713.github.io/undertow</a> (single file <code>index.html</code>, 121,205 bytes, 1,998 lines) · <b>Model:</b> Claude Opus 5.5 in Claude Code</p>
+<p class="meta"><b>Brief:</b> "can you develop undertow. you should visit Berman's game sites and use those as references before you start building the game."</p>
+<nav class="nav scroll">
+<a href="#s1">1 Brief</a><a href="#s2">2 Starting point</a><a href="#s3">3 Watching the references</a><a href="#s4">4 The blocked site</a><a href="#s5">5 What Moonslam taught</a><a href="#s6">6 Design decisions</a><a href="#s7">7 The build</a><a href="#s8">8 Tools</a><a href="#s9">9 What went wrong</a><a href="#s10">10 Verification</a><a href="#s11">11 Where things stand</a>
+</nav>
+
+<p>This page shows how an AI agent made a game from a one-line request. It covers the dead ends with the same detail as the steps that worked. Each error message is quoted exactly as it appeared.</p>
+
+<img src="shot-play.jpg" alt="Undertow match at high tide. The undertow pulls players toward the centre drain, and a banner says Gully got flushed down the drain.">
+
+<h2 id="s1">1. The brief: a game from a list of ideas</h2>
+<p>The session did not begin as a game project. It began as a reading task in an article folder. The folder held a summary of Matthew Berman's video <a href="https://www.youtube.com/watch?v=8uLH3ik23T0">Claude Opus 5.6 Is the Most Confusing AI I've Ever Used</a>, its transcript, and 40 video frames. The user asked four questions, in this order:</p>
+<ol>
+<li>"Read the entire codebase. focus on the games that matt built using opus 5.6". The folder had no game code. Everything came from the transcript and the frames: Rimlight (3v3 street basketball), Moonslam (a 3v3 arena game with a falling moon), and four demos that were only shown as footage.</li>
+<li>"what games did Berman mention". The answer listed NBA Street, Rimlight, Brawl Stars and Moonslam, and kept the games that Brian named separate.</li>
+<li>"Can you suggest some games in the same complexity or genre". The answer listed existing games, then six original ideas. Idea 1 was "<b>Undertow</b>. 3v3 water polo in flooded ruins. The tide rises during the match and changes which lanes can be used."</li>
+<li>The brief quoted above. The user also asked for this page to show "what you learned from Moonslam" and "to demystify your creation process".</li>
+</ol>
+<p><b>Interpretation:</b> "Visit Berman's game sites" was read as a duty to play both games before writing code, and to use them as a quality bar, not as source code to copy. The two play links came from the article: Rimlight is a public Claude artifact, and Moonslam is a page on a <code>here.now</code> subdomain.</p>
+<p><b>Standing rules that shaped the work:</b></p>
+<ul>
+<li>The user's standing instructions require Simplified Technical English and precise, non-rhetorical wording. It forbids killing processes by name, and it says to do the smallest change that works.</li>
+<li>A minimal-code mode was active.</li>
+<li>The system prompt forbids recreating a specific existing game. Undertow had to be new: no names, characters, art, text or code from the references.</li>
+<li>The artifact server's design guide was read before writing. It requires one self-contained HTML file, a <code>claude:search</code> meta tag, and no external scripts except approved CDNs.</li>
+</ul>
+
+<h2 id="s2">2. Starting point</h2>
+<p>The working folder was <code>claude-opus-5-6-confusing-matthew-berman/</code>: an HTML article of 4,019,217 bytes, a <code>transcript.txt</code> of 21,665 bytes, and a <code>screenshots/</code> folder with 40 JPEG frames. Nothing for the game existed yet. Chrome automation (the Claude-in-Chrome extension) was available. The user's saved rules loaded at session start.</p>
+
+<h2 id="s3">3. Watching the reference games</h2>
+<h3>Rimlight: played in Chrome</h3>
+<p>I first tried to read Rimlight's source with <code>read_artifact</code>, which returned "not found". The error pointed to the public frame URL. <code>curl</code> on that URL returned the page shell (HTTP 200, 48,852 bytes). The request for the JavaScript bundle returned <code>302 67</code>, a redirect that was not followed.</p>
+<p>At that point I asked the advisor model for a review. Its first point changed the plan: "stop the Rimlight bundle download. The reference is the design standard and structure, not the source." From then on I only played the references.</p>
+<p>Rimlight in Chrome, in order:</p>
+<ul>
+<li>A loading screen, "Waking up the crews".</li>
+<li>A <b>grey screen</b>, which appeared twice while the WebGL scene loaded. This was a near miss: one screenshot would have "proved" that the page had crashed. Waiting 8 more seconds showed the title, "Hit the breaker. Any key, any button, or click".</li>
+<li>A menu of huge stacked words: Pick-up, Afterhours, Online, Open Gym, Locker, Settings. Open Gym carried a small tag, "Start here if you are new".</li>
+<li>Hero select: 10 crews of 3. One example card was "Turnstile": guard, 1.68 m, ten stat bars with numbers, a named trait ("Fare evader"), a trick, a dunk, and a three-line joke biography.</li>
+<li>Court select: 11 slanted cards. Each card has a time and a place ("1:10 AM Gantry Street, below the tracks") and a one-line rule ("Live rail: … Turbo refills 30% faster").</li>
+<li>An intro card, then the match. The scoreboard sits at the top centre, and big tilted callouts announce events ("OVER YOUR HEADS").</li>
+</ul>
+<p class="rule">Rule learned: a grey frame during a WebGL load is not a crash. Take the screenshot again before you conclude anything.</p>
+
+<h2 id="s4">4. The core problem: the site I was told to visit was blocked</h2>
+<p>Moonslam did not load. This took most of the session's elapsed time, and the diagnosis came in steps:</p>
+<div class="scroll"><table>
+<tr><th>Probe</th><th>Result, verbatim</th><th>What it seemed to mean</th></tr>
+<tr><td>Chrome, https</td><td><code>net::ERR_SSL_PROTOCOL_ERROR</code></td><td>A broken certificate?</td></tr>
+<tr><td>curl, https</td><td><code>schannel: next InitializeSecurityContext failed: SEC_E_INVALID_TOKEN (0x80090308)</code></td><td>The TLS handshake fails on this PC too.</td></tr>
+<tr><td>nslookup</td><td><code>127.55.0.1</code>, <code>127.55.0.2</code>, <code>2001:db8:…</code></td><td>Loopback and documentation addresses. My first theory was a local DNS sinkhole.</td></tr>
+<tr><td>curl, http, headers</td><td><code>302 Found</code>, <code>Location: https://block.malwarebytes.com?…&amp;cat=Phishing…</code></td><td><b>The real cause:</b> Malwarebytes web protection lists the <code>here.now</code> host as Phishing.</td></tr>
+<tr><td>Exa web fetch (remote)</td><td>"MOONSLAM This window is too small to play in. Make it larger, or zoom out."</td><td>The site is up. Only this PC is blocked.</td></tr>
+<tr><td>Chrome, http</td><td><code>net::ERR_BLOCKED_BY_CLIENT</code></td><td>An extension also blocks it, probably Malwarebytes Browser Guard.</td></tr>
+</table></div>
+<p><b>Decision:</b> I did not try to get around the block. I did not use a proxy, and I did not download the files and run them locally. Weakening a security control is a step only the user may take. I reported the cause to the user and asked them to decide.</p>
+<p><b>Human-in-the-loop, in four turns:</b></p>
+<ol>
+<li>The user wrote: "can you try Moonslam again and i will allow it". I tried again. It was still blocked, because nothing had changed yet. I wrote out steps to allow the site.</li>
+<li>The user replied: "i do not know how to allow it", and then decided not to change Malwarebytes. I explained why starting the game for me would not help: Malwarebytes blocks the site for every browser on the PC. I offered another route: play it on a different device and send screenshots.</li>
+<li>The user sent a screenshot of the Malwarebytes settings with the note "No allow list". <b>My first instructions were wrong.</b> I had given the menu path "Settings → Allow List → Add" from memory of an older layout. In the installed version, the control was <b>Settings → Scan and detections → Allow list → Configure → Add item</b>.</li>
+<li>The user added <code>hazy-urchin-75d5.here.now</code> as a Website entry. Then they sent a screenshot of Moonslam running in their own Chrome.</li>
+</ol>
+<p>My tab group had closed in the meantime (<code>Tab … is not in Claude's tab group</code>), so I created a new tab. On the first load, Moonslam drew its arena as line art and never filled in the colour. The console said <code>THREE.WebGLRenderer: Context Lost.</code>, probably because the user's own Moonslam tab was using the GPU at the same time. A reload fixed it.</p>
+<p class="rule">Rule learned: when a site fails on one machine, fetch it from a remote service before you blame the site. Two probes, one local and one remote, separate "site down" from "this PC blocks it."</p>
+<p class="rule">Rule learned: never give menu paths for an app you cannot see. Ask for a screenshot of the settings page first.</p>
+<p class="note">Clean-up for the user: remove <code>hazy-urchin-75d5.here.now</code> from the Malwarebytes allow list when it is no longer needed. Malwarebytes gave no reason for its Phishing label. The site looked like a game page, but that is not proof that it is safe.</p>
+
+<h2 id="s5">5. What Moonslam taught</h2>
+<p>I played Moonslam's How it works page and part of a live match. These patterns went into the build brief. Each line says what Moonslam does, then what Undertow does with it:</p>
+<ul>
+<li><b>The objective fits under the Play button.</b> Moonslam: "Hit the moon into THEIR base. Three slams win." Undertow's menu has a one-line objective of its own.</li>
+<li><b>How it works is three pictures, not a manual.</b> Moonslam has 3 panels. Each panel has one pictogram and two short lines, and a row of key caps sits under them: WASD Walk, mouse Aim, click Hit, Q Shot, Space Jump, E Super. Undertow copies this structure.</li>
+<li><b>Loading is part of the art.</b> Moonslam draws the stadium as line art and fills in colour as the assets arrive, with the message "Getting the stadium ready." Undertow does not do this. It draws its art in code, so it has nothing to load.</li>
+<li><b>One instruction line, rewritten for every situation.</b> Moonslam shows "They have the crab. Beat it back." and "Hit it into THEIR base." This is the strongest idea taken. In Undertow it became the bottom hint line, which changes for these cases: you have the ball, a teammate has it, a rival has it, the ball is loose, and the undertow pulls you.</li>
+<li><b>A countdown tells you what happens next.</b> Moonslam shows "Moon falls in 18". Undertow's tide gauge shows the seconds to the next tide change.</li>
+<li><b>A phase change you can read instantly.</b> At night, Moonslam turns its field deep blue and hatches the land in gold. Undertow's version is the tide: you see it flood the platforms, and the gauge reads Rising or Undertow.</li>
+<li><b>Abilities show their cooldowns.</b> Moonslam has round icons with key caps and the cooldown seconds inside. Undertow copies this.</li>
+<li><b>Upgrade cards at the start.</b> Moonslam offers three cards, picked with keys 1, 2 and 3, each with a joke line. Undertow has 6 cards of its own and offers 3 of them.</li>
+<li><b>Simplify instead of adding.</b> Berman says in the video that the first Moonslam was "overly complicated" and that two prompts made it simpler. That is why the Undertow brief caps the scope: 6 heroes, not 9 or 30, and one core mechanic.</li>
+</ul>
+<p>The reference frames from the video helped too: the hero screen (3 keyed abilities plus a passive), the "Pick a card" screen, and the "Seen" marker when a hero leaves the brush. The "Seen" marker became Kelp Nave's hide rule.</p>
+
+<h2 id="s6">6. Design decisions</h2>
+<ul>
+<li><b>Canvas 2D in one file, rather than three.js and WebGL.</b> Rimlight and Moonslam use WebGL with painted assets. Undertow draws everything in code: no assets, no library, nothing to load, and it is easy for a person to edit. The cost: the art is flatter than Moonslam's. That gap is the largest difference between them.</li>
+<li><b>The tide is the mechanic, not a background.</b> The advisor said it plainly: "The tide must change which lanes are usable during a match. … it cannot be decoration." Platform levels, slower water, the undertow drain, and the notches that warn which lanes flood next all come from that one rule.</li>
+<li><b>Bots instead of online play.</b> Both references have online multiplayer, which needs a server. Version 1 has 3v3 with five bots.</li>
+<li><b>File location.</b> The game is in its own folder, not in the article folder. The article folder has layout rules (one article for each source) and gets published to a different repository.</li>
+<li><b>A self-test from the start.</b> The game includes <code>undertowSelfTest()</code>, a headless bot-vs-bot match with a seeded random generator. It proves four things: goals happen, the tide cycles, the undertow fires, and the match ends.</li>
+<li><b>Cut on purpose:</b> online multiplayer, gamepad, touch, more heroes, music, and the line-art loading screen.</li>
+</ul>
+
+<h2 id="s7">7. The build: one written brief, one agent</h2>
+<p>The user wrote: "you can spin up as many agents as you want". I used <b>one</b> builder agent. The game is a single file, and parallel agents would overwrite each other's edits.</p>
+<p>The reason to delegate at all was context cost. By then the main session held about 238,000 tokens, and a context-cost warning had fired at 181k and again at 238k. A fresh agent starts with an empty context. It knows only its brief, so the brief had to be complete.</p>
+<p>The brief is in this repository as <a href="BRIEF.md"><code>BRIEF.md</code></a>, with local paths removed. It contains:</p>
+<ul>
+<li>the hard rules;</li>
+<li>the reference notes from both games;</li>
+<li>the full game design: world size, tide sequence <code>[0,1,2,3,2,1]</code>, speeds in water, undertow, 6 heroes with 12 abilities, 6 cards, 3 arenas, bot roles and the HUD;</li>
+<li>the self-test it requires;</li>
+<li>a "verify by playing" procedure.</li>
+</ul>
+<p>The builder agent worked for about an hour, from 17:58 to 18:56. It wrote <code>index.html</code> and then tested it in Chrome. Chrome refused <code>file://</code>, so it served the folder with <code>python -m http.server 8765</code> and stopped that task when it finished. It reported these problems:</p>
+<ul>
+<li>When the test tool drove the page, the window lost focus, and the blur pause started (as the brief requires). The test script clicked Resume each time.</li>
+<li>It moved the tide forward by hand once, to reach the undertow sooner for the screenshot.</li>
+<li>Bots crowd the drain during the undertow.</li>
+<li>A player who stands still at the forward spawn is pulled into the drain in about 2 s.</li>
+<li>Steal counts are high, because interceptions also count as steals.</li>
+<li>The gull is the weakest drawing.</li>
+</ul>
+<p>After the report, I saved the file as a private Claude artifact and opened it there. The menu loaded with the attract match running behind it. Then this repository was made.</p>
+
+<h2 id="s8">8. Tools used in this session</h2>
+<div class="scroll"><table>
+<tr><th>Tool</th><th>What it did here</th></tr>
+<tr><td>Bash (curl, nslookup, grep, python)</td><td>Read the article folder, probed the blocked host, scrubbed paths, ran the self-test.</td></tr>
+<tr><td>Claude-in-Chrome</td><td>Played Rimlight and Moonslam. Read Moonslam's console (<code>Context Lost</code>). Opened the finished artifact.</td></tr>
+<tr><td>Exa web fetch</td><td>A remote fetch that proved Moonslam was up and only this PC was blocked.</td></tr>
+<tr><td>Read (images)</td><td>Video frames <code>f_0225</code>, <code>f_0231</code>, <code>f_0246</code>, and the user's Malwarebytes screenshots.</td></tr>
+<tr><td>Advisor model</td><td>One review before the build. It stopped the bundle download, set the scope, required the tide to change play, chose the file location, and required verification by playing.</td></tr>
+<tr><td>Artifact server (<code>guide</code>, <code>publish_files</code>)</td><td>Page rules, then a private artifact of the game.</td></tr>
+<tr><td>Agent (general-purpose builder)</td><td>Wrote and tested <code>index.html</code> from <code>BRIEF.md</code>.</td></tr>
+<tr><td>AskUserQuestion</td><td>Four questions before the repository step: visibility, files, journey format, privacy.</td></tr>
+<tr><td>gh, git</td><td>Created the repository, pushed, and turned on Pages.</td></tr>
+</table></div>
+
+<h2 id="s9">9. What went wrong, and the fixes</h2>
+<ol>
+<li><b>Moonslam blocked:</b> <code>net::ERR_SSL_PROTOCOL_ERROR</code>, <code>SEC_E_INVALID_TOKEN</code>, and a Malwarebytes Phishing redirect. Fix: the user allowed the site in Malwarebytes. See section 4.</li>
+<li><b>Wrong settings path.</b> My Malwarebytes instructions did not match the user's beta interface. Fix: the user's screenshots showed the real layout.</li>
+<li><b>Rimlight grey screens.</b> They looked like a crash but were a loading state. Fix: wait, then take the screenshot again.</li>
+<li><b>Moonslam stuck as line art:</b> <code>THREE.WebGLRenderer: Context Lost.</code> Fix: reload the tab.</li>
+<li><b>Lost tab group:</b> <code>Tab … is not in Claude's tab group for this session</code>. Fix: create a new tab.</li>
+<li><b>The Node self-test failed on the first run</b> during the repository step: <code>ReferenceError: document is not defined</code>. Running all of <code>index.html</code>'s script in Node reached the drawing code. Fix: <code>selftest.js</code> loads only the game logic, the part before the <code>static art</code> marker. After that, all 15 matches passed with the same scores as the agent's run.</li>
+</ol>
+
+<h2 id="s10">10. Verification</h2>
+<ul>
+<li><b>Headless:</b> <code>node selftest.js</code> passed all 15 matches (3 arenas × seeds 7, 1, 2, 3, 4). The matches lasted 85.6 s to 205.7 s, with 5 to 9 goals each, all 4 tide levels, and the undertow in every match. Example for arena 0, seed 7: score 2–5, 7 goals, 142.8 s.</li>
+<li><b>The agent played the game in Chrome:</b>
+<ul>
+<li>It went through every screen.</li>
+<li>It played a full match as Otto: the human scored with J, and the match ended 2–5 on the end screen.</li>
+<li>It saw all tide levels and the undertow. The human went down the drain.</li>
+<li>It tested K and right-click pass, an aimed left-click shot, Q, E, the Space tackle, Esc pause, Moray's Whirl and Gully's Swoop.</li>
+<li>The menus showed no sideways scroll at 400 px or 700 px.</li>
+<li>The page logged no errors.</li>
+</ul></li>
+<li><b>Artifact check:</b> the game opened inside the Claude artifact frame, with the menu over the live bot match.</li>
+<li><b>Not verified:</b>
+<ul>
+<li>The sound. No one has listened to it.</li>
+<li>Bastion's, Tess's and Lumen's abilities used by a human player.</li>
+<li>Sudden death in a real match.</li>
+<li>The match field on a phone, where it is very small.</li>
+</ul></li>
+</ul>
+
+<h2 id="s11">11. Where things stand</h2>
+<ul>
+<li>Play: <a href="https://az9713.github.io/undertow/">az9713.github.io/undertow</a>. Code: <a href="https://github.com/az9713/undertow">github.com/az9713/undertow</a>.</li>
+<li><b>Cost:</b> no money was spent. The constraint was context. The main session went past 268,000 tokens, and it delegated the build to stay below that.</li>
+<li><b>Next steps, if wanted:</b>
+<ul>
+<li>Richer art, closer to Moonslam: painted sprites, or WebGL.</li>
+<li>Local two-player on one keyboard, and gamepad support.</li>
+<li>Better bot behaviour near the drain.</li>
+<li>A redrawn gull.</li>
+<li>Listening to the sound effects and tuning them.</li>
+<li>Removing the <code>window.undertowApp</code> debug handle.</li>
+</ul></li>
+</ul>
+</main>
+</body>
+</html>
